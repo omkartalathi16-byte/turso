@@ -588,10 +588,18 @@ impl DialectTyping for SqliteDialect {
     }
 
     /// Only the exact name INTEGER: existing databases depend on it.
+    /// SQLite also takes the name in quotes, in each quote form.
     fn can_be_rowid_alias(&self, ty: &ast::Type) -> bool {
         !ty.is_array()
-            && (ty.name.eq_ignore_ascii_case("INTEGER")
-                || ty.name.eq_ignore_ascii_case("[INTEGER]"))
+            && [
+                "INTEGER",
+                "\"INTEGER\"",
+                "'INTEGER'",
+                "`INTEGER`",
+                "[INTEGER]",
+            ]
+            .iter()
+            .any(|name| ty.name.eq_ignore_ascii_case(name))
     }
 
     fn common_type(&self, _inputs: &[ast::DialectType]) -> Option<ast::DialectType> {

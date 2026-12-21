@@ -776,6 +776,11 @@ fn update_pragma(
             connection.set_pragma_flag(program, CompiledSetting::AutomaticIndex, enabled);
             Ok(TransactionMode::None)
         }
+        PragmaName::CaseSensitiveLike => {
+            let enabled = parse_pragma_enabled(&value);
+            connection.set_pragma_flag(program, CompiledSetting::CaseSensitiveLike, enabled);
+            Ok(TransactionMode::None)
+        }
         #[cfg(target_vendor = "apple")]
         PragmaName::Fullfsync => {
             let enabled = parse_pragma_enabled(&value);
@@ -837,6 +842,16 @@ fn update_pragma(
 
         PragmaName::CollationList => query_pragma(
             PragmaName::CollationList,
+            resolver,
+            Some(value),
+            pager,
+            connection,
+            namespace,
+            schema_was_explicit,
+            program,
+        ),
+        PragmaName::CompileOptions => query_pragma(
+            PragmaName::CompileOptions,
             resolver,
             Some(value),
             pager,
@@ -1027,6 +1042,15 @@ fn query_pragma(
                 program.emit_result_row(register, 1);
             }
 
+            program.add_pragma_result_column(pragma.to_string());
+            Ok(TransactionMode::None)
+        }
+        PragmaName::CompileOptions => {
+            // Same list as sqlite_compileoption_get()/used() (issue #11275).
+            for option in crate::functions::builtin::COMPILE_OPTIONS {
+                program.emit_string8(option.to_string(), register);
+                program.emit_result_row(register, 1);
+            }
             program.add_pragma_result_column(pragma.to_string());
             Ok(TransactionMode::None)
         }
@@ -1744,6 +1768,8 @@ fn query_pragma(
             Ok(TransactionMode::None)
         }
         PragmaName::VdbeTrace => Ok(TransactionMode::None),
+        // Write-only in SQLite: reading it returns no rows.
+        PragmaName::CaseSensitiveLike => Ok(TransactionMode::None),
         PragmaName::FreelistCount => {
             program.emit_insn(Insn::ReadCookie {
                 db: database_id,

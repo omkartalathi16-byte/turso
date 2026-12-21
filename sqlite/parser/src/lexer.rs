@@ -407,16 +407,19 @@ impl<'a> Lexer<'a> {
         self.offset += rest.iter().position(|&b| !f(b)).unwrap_or(rest.len());
     }
 
-    fn eat_while_number_digit(&mut self) -> Result<()> {
+    /// Eat digits and the underscores between them. `digit_before` says a
+    /// digit is just before the current offset, as in `1_0`, where the
+    /// caller ate the `1`. An underscore with no digit before it, as in
+    /// `1e_2`, is an error.
+    fn eat_while_number_digit(&mut self, digit_before: bool) -> Result<()> {
         loop {
             let start = self.offset;
             self.eat_while(|b| b.is_ascii_digit());
             match self.peek() {
                 Some(b'_') => {
-                    self.eat_and_assert(|b| b == b'_');
-
-                    if start == self.offset {
+                    if start == self.offset && !digit_before {
                         // before the underscore, there was no digit
+                        self.eat_and_assert(|b| b == b'_');
                         let token_text =
                             String::from_utf8_lossy(&self.input[start..self.offset]).to_string();
                         return Err(Error::BadNumber {
@@ -425,6 +428,8 @@ impl<'a> Lexer<'a> {
                             offset: start,
                         });
                     }
+
+                    self.eat_and_assert(|b| b == b'_');
 
                     match self.peek() {
                         Some(b) if b.is_ascii_digit() => continue, // Continue if next is a digit
@@ -708,7 +713,7 @@ impl<'a> Lexer<'a> {
             Some(b)
                 if b.is_ascii_digit() || (has_digit_prefix && b.eq_ignore_ascii_case(&b'e')) =>
             {
-                self.eat_while_number_digit()?;
+                self.eat_while_number_digit(false)?;
                 match self.peek() {
                     Some(b'e') | Some(b'E') => {
                         _ = self.eat_expo()?;
@@ -750,7 +755,7 @@ impl<'a> Lexer<'a> {
         }
 
         let start_num = self.offset;
-        self.eat_while_number_digit()?;
+        self.eat_while_number_digit(false)?;
         if start_num == self.offset {
             let token_text = String::from_utf8_lossy(&self.input[start..self.offset]).to_string();
             return Err(Error::BadExponentPart {
@@ -818,8 +823,21 @@ impl<'a> Lexer<'a> {
             }
         }
 
-        self.eat_while_number_digit()?;
+        self.eat_while_number_digit(true)?;
         match self.peek() {
+            Some(b'.') if self.input.get(self.offset + 1) == Some(&b'_') => {
+                // An underscore after the decimal point is not between two
+                // digits, as in `1._5`. It does not start an alias.
+                self.eat_and_assert(|b| b == b'.');
+                self.eat_while(is_identifier_continue);
+                let token_text =
+                    String::from_utf8_lossy(&self.input[start..self.offset]).to_string();
+                Err(Error::BadNumber {
+                    span: (start, self.offset - start).into(),
+                    token_text,
+                    offset: start,
+                })
+            }
             Some(b'.') => {
                 self.eat_dot_or_frac(true)?;
                 Ok(Token::new(

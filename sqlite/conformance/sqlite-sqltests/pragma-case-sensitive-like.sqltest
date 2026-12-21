@@ -1,0 +1,64 @@
+@database :memory:
+
+# Regression tests for https://github.com/tursodatabase/turso/issues/12109
+# PRAGMA case_sensitive_like makes LIKE compare ASCII letters with case,
+# as in SQLite. Reading the pragma returns no rows in SQLite.
+
+test like-is-case-insensitive-by-default {
+    SELECT 'A' LIKE 'a', like('a', 'A');
+}
+expect {
+    1|1
+}
+
+test case-sensitive-like-on {
+    PRAGMA case_sensitive_like=ON;
+    SELECT 'A' LIKE 'a', 'a' LIKE 'a', 'A' NOT LIKE 'a', like('a', 'A');
+}
+expect {
+    0|1|1|0
+}
+
+test case-sensitive-like-with-escape {
+    PRAGMA case_sensitive_like=ON;
+    SELECT 'A%' LIKE 'a\%' ESCAPE '\', 'A%' LIKE 'A\%' ESCAPE '\';
+}
+expect {
+    0|1
+}
+
+test case-sensitive-like-on-table-column {
+    CREATE TABLE t(x);
+    INSERT INTO t VALUES('Apple'), ('apple'), ('Banana');
+    PRAGMA case_sensitive_like=ON;
+    SELECT x FROM t WHERE x LIKE 'a%';
+}
+expect {
+    apple
+}
+
+test case-sensitive-like-off-again {
+    PRAGMA case_sensitive_like=ON;
+    PRAGMA case_sensitive_like=OFF;
+    SELECT 'A' LIKE 'a';
+}
+expect {
+    1
+}
+
+test case-sensitive-like-numeric-values {
+    PRAGMA case_sensitive_like=1;
+    SELECT 'A' LIKE 'a';
+    PRAGMA case_sensitive_like(0);
+    SELECT 'A' LIKE 'a';
+}
+expect {
+    0
+    1
+}
+
+test case-sensitive-like-query-returns-no-rows {
+    PRAGMA case_sensitive_like;
+}
+expect {
+}

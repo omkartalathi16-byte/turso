@@ -224,11 +224,11 @@ avoid this window.
 | PRAGMA busy_timeout              | ✅ Yes         |                                              |
 | PRAGMA cache_size                | ✅ Yes        |                                              |
 | PRAGMA cache_spill               | 🚧 Partial    | Enabled/Disabled only                        |
-| PRAGMA case_sensitive_like       | Not Needed | deprecated in SQLite                         |
+| PRAGMA case_sensitive_like       | ✅ Yes        |                                              |
 | PRAGMA cell_size_check           | ❌ No         |                                              |
 | PRAGMA checkpoint_fullfsync      | ❌ No         |                                              |
 | PRAGMA collation_list            | ✅ Yes        |                                              |
-| PRAGMA compile_options           | ❌ No         |                                              |
+| PRAGMA compile_options           | ✅ Yes        | Reports only `ENABLE_MATH_FUNCTIONS`, `SOUNDEX`, `THREADSAFE=1` |
 | PRAGMA count_changes             | ✅ Yes         |                                              |
 | PRAGMA data_store_directory      | Not Needed | deprecated in SQLite                         |
 | PRAGMA data_version              | ❌ No         |                                              |
@@ -381,8 +381,8 @@ Feature support of [sqlite expr syntax](https://www.sqlite.org/lang_expr.html).
 | rtrim(X,Y)                   | ✅ Yes     |                                                      |
 | sign(X)                      | ✅ Yes     |                                                      |
 | soundex(X)                   | ✅ Yes     |                                                      |
-| sqlite_compileoption_get(N)  | ❌ No      |                                                      |
-| sqlite_compileoption_used(X) | ❌ No      |                                                      |
+| sqlite_compileoption_get(N)  | ✅ Yes     | Same list as `PRAGMA compile_options`                |
+| sqlite_compileoption_used(X) | ✅ Yes     | Only truthfully supported options report `1`         |
 | sqlite_offset(X)             | ❌ No      |                                                      |
 | sqlite_source_id()           | ✅ Yes     |                                                      |
 | sqlite_version()             | ✅ Yes     |                                                      |

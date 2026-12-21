@@ -1,0 +1,80 @@
+@database :memory:
+
+# Regression tests for https://github.com/tursodatabase/turso/issues/6964
+# A quoted INTEGER type name is still exactly INTEGER, so the column is
+# the rowid alias, as in SQLite.
+
+test double-quoted-integer-primary-key-is-rowid-alias {
+    CREATE TABLE t(a "INTEGER" PRIMARY KEY, b);
+    INSERT INTO t(b) VALUES(9);
+    SELECT rowid, a, typeof(a), b FROM t;
+}
+expect {
+    1|1|integer|9
+}
+
+test single-quoted-integer-primary-key-is-rowid-alias {
+    CREATE TABLE t(a 'INTEGER' PRIMARY KEY);
+    INSERT INTO t DEFAULT VALUES;
+    SELECT rowid, a FROM t;
+}
+expect {
+    1|1
+}
+
+test backtick-quoted-integer-primary-key-is-rowid-alias {
+    CREATE TABLE t(a `INTEGER` PRIMARY KEY);
+    INSERT INTO t DEFAULT VALUES;
+    SELECT rowid, a FROM t;
+}
+expect {
+    1|1
+}
+
+test bracket-quoted-integer-primary-key-is-rowid-alias {
+    CREATE TABLE t(a [INTEGER] PRIMARY KEY);
+    INSERT INTO t DEFAULT VALUES;
+    SELECT rowid, a FROM t;
+}
+expect {
+    1|1
+}
+
+test lower-case-quoted-integer-primary-key-is-rowid-alias {
+    CREATE TABLE t(a "integer" PRIMARY KEY);
+    INSERT INTO t DEFAULT VALUES;
+    SELECT rowid, a FROM t;
+}
+expect {
+    1|1
+}
+
+@skip-if mvcc "AUTOINCREMENT is not supported in MVCC mode"
+test double-quoted-integer-autoincrement {
+    CREATE TABLE t(a "INTEGER" PRIMARY KEY AUTOINCREMENT);
+    INSERT INTO t DEFAULT VALUES;
+    INSERT INTO t DEFAULT VALUES;
+    SELECT rowid, a FROM t;
+}
+expect {
+    1|1
+    2|2
+}
+
+test quoted-integer-declared-type-in-table-info {
+    CREATE TABLE t(a "INTEGER" PRIMARY KEY);
+    PRAGMA table_info(t);
+}
+expect {
+    0|a|INTEGER|0||1
+}
+
+# Only exactly INTEGER is the rowid alias: a quoted INT is not.
+test quoted-int-primary-key-is-not-rowid-alias {
+    CREATE TABLE t(a "INT" PRIMARY KEY);
+    INSERT INTO t DEFAULT VALUES;
+    SELECT rowid, a FROM t;
+}
+expect {
+    1|
+}

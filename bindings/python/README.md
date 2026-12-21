@@ -141,6 +141,7 @@ The same sync primitives, but fully async:
 
 ```python
 import asyncio
+import turso.aio.sync
 
 async def main():
     conn = await turso.aio.sync.connect(":memory:", remote_url="https://<db>.<region>.turso.io")

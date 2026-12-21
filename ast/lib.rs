@@ -2638,10 +2638,14 @@ pub enum PragmaName {
     BusyTimeout,
     /// `cache_size` pragma
     CacheSize,
+    /// Make LIKE compare ASCII letters with case
+    CaseSensitiveLike,
     /// set the cache spill behavior
     CacheSpill,
     /// List the collating sequences defined for the connection
     CollationList,
+    /// List the compile-time options reported for SQLite compatibility
+    CompileOptions,
     /// When ON, each INSERT, UPDATE and DELETE returns one row with the
     /// number of rows it changed.
     CountChanges,

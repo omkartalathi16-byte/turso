@@ -1058,6 +1058,8 @@ pub enum ScalarFunc {
     SqliteVersion,
     TursoVersion,
     SqliteSourceId,
+    SqliteCompileOptionGet,
+    SqliteCompileOptionUsed,
     UnixEpoch,
     JulianDay,
     Hex,
@@ -1193,6 +1195,8 @@ impl Deterministic for ScalarFunc {
             ScalarFunc::SqliteVersion => false,
             ScalarFunc::TursoVersion => false,
             ScalarFunc::SqliteSourceId => false,
+            ScalarFunc::SqliteCompileOptionGet => true,
+            ScalarFunc::SqliteCompileOptionUsed => true,
             ScalarFunc::UnixEpoch => false,
             ScalarFunc::JulianDay => false,
             ScalarFunc::Hex => true,
@@ -1310,6 +1314,7 @@ impl ScalarFunc {
             | Self::Subtype
             | Self::Unicode
             | Self::GetByte
+            | Self::SqliteCompileOptionUsed
             | Self::ConnTxnId
             | Self::IsAutocommit
             | Self::SequenceWatermark
@@ -1355,6 +1360,7 @@ impl ScalarFunc {
             | Self::SqliteVersion
             | Self::TursoVersion
             | Self::SqliteSourceId
+            | Self::SqliteCompileOptionGet
             | Self::Hex
             | Self::Printf
             | Self::TableColumnsJsonArray
@@ -1447,6 +1453,8 @@ impl ScalarFunc {
             | Self::SqliteVersion
             | Self::TursoVersion
             | Self::SqliteSourceId
+            | Self::SqliteCompileOptionGet
+            | Self::SqliteCompileOptionUsed
             | Self::UnixEpoch
             | Self::JulianDay
             | Self::Hex
@@ -1567,6 +1575,8 @@ impl Display for ScalarFunc {
             Self::SqliteVersion => "sqlite_version",
             Self::TursoVersion => "turso_version",
             Self::SqliteSourceId => "sqlite_source_id",
+            Self::SqliteCompileOptionGet => "sqlite_compileoption_get",
+            Self::SqliteCompileOptionUsed => "sqlite_compileoption_used",
             Self::JulianDay => "julianday",
             Self::UnixEpoch => "unixepoch",
             Self::Hex => "hex",
@@ -1721,6 +1731,8 @@ impl ScalarFunc {
             | Self::ZeroBlob
             | Self::Likely
             | Self::Unlikely
+            | Self::SqliteCompileOptionGet
+            | Self::SqliteCompileOptionUsed
             | Self::SequenceWatermark => &[1],
             // 2-arg
             Self::Glob

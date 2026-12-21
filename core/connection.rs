@@ -482,6 +482,7 @@ pub(crate) enum CompiledSetting {
     DeferForeignKeys,
     IgnoreCheckConstraints,
     AutomaticIndex,
+    CaseSensitiveLike,
     QueryOnly,
     TxReadOnly,
     RequireWhere,
@@ -722,6 +723,8 @@ pub struct Connection {
     /// Whether pragma ignore_check_constraints=ON for this connection
     check_constraints_pragma: CompiledFlag,
     automatic_index_pragma: CompiledFlag,
+    /// Whether pragma case_sensitive_like=ON for this connection
+    case_sensitive_like_pragma: CompiledFlag,
     /// Track when each virtual table instance is currently in transaction.
     /// None until the first virtual table transaction, because most
     /// connections use no virtual table module with transactions.
@@ -941,6 +944,7 @@ impl Connection {
             )),
             check_constraints_pragma: CompiledFlag::new(false),
             automatic_index_pragma: CompiledFlag::new(true),
+            case_sensitive_like_pragma: CompiledFlag::new(false),
             vtab_txn_states: RwLock::new(None),
             index_method_tx_cursors: crate::sync::Mutex::new(Vec::new()),
             has_index_method_tx_cursors: crate::sync::atomic::AtomicBool::new(false),
@@ -1984,6 +1988,10 @@ impl Connection {
 
     pub(crate) fn automatic_index(&self) -> bool {
         self.automatic_index_pragma.get()
+    }
+
+    pub(crate) fn case_sensitive_like(&self) -> bool {
+        self.case_sensitive_like_pragma.get()
     }
 
     /// The foreign key violations that COMMIT checks.
@@ -4017,6 +4025,7 @@ impl Connection {
             CompiledSetting::DeferForeignKeys => &self.defer_fk_pragma,
             CompiledSetting::IgnoreCheckConstraints => &self.check_constraints_pragma,
             CompiledSetting::AutomaticIndex => &self.automatic_index_pragma,
+            CompiledSetting::CaseSensitiveLike => &self.case_sensitive_like_pragma,
             CompiledSetting::QueryOnly => &self.query_only,
             CompiledSetting::TxReadOnly => &self.tx_read_only,
             CompiledSetting::RequireWhere => &self.dml_require_where,

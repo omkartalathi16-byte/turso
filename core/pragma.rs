@@ -235,6 +235,7 @@ pub(crate) fn pragma_for(pragma: &PragmaName) -> Pragma {
             &["name", "builtin", "type", "enc", "narg", "flags"],
         ),
         CollationList => Pragma::new(PragmaFlags::Result0, &["seq", "name"]),
+        CompileOptions => Pragma::new(PragmaFlags::Result0, &["compile_options"]),
         PragmaName::CacheSpill => Pragma::new(
             PragmaFlags::NoColumns1 | PragmaFlags::Result0,
             &["cache_spill"],
@@ -256,6 +257,8 @@ pub(crate) fn pragma_for(pragma: &PragmaName) -> Pragma {
             PragmaFlags::NoColumns1 | PragmaFlags::Result0,
             &["vdbe_trace"],
         ),
+        // Write-only in SQLite: reading it returns no rows.
+        CaseSensitiveLike => Pragma::new(PragmaFlags::NoColumns, &["case_sensitive_like"]),
     }
 }
 

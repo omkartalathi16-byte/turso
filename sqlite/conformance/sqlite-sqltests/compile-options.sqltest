@@ -1,0 +1,64 @@
+@database :default:
+
+# Issue #11275: Django checks ENABLE_MATH_FUNCTIONS on connect.
+# Only options Turso truthfully provides may report 1; in particular
+# ENABLE_FTS5 must stay 0 (Turso FTS is not SQLite FTS5).
+test compileoption-used {
+    SELECT sqlite_compileoption_used('ENABLE_MATH_FUNCTIONS'),
+           sqlite_compileoption_used('enable_math_functions'),
+           sqlite_compileoption_used('SQLITE_ENABLE_MATH_FUNCTIONS'),
+           sqlite_compileoption_used('SOUNDEX'),
+           sqlite_compileoption_used('THREADSAFE'),
+           sqlite_compileoption_used('THREADSAFE=1'),
+           sqlite_compileoption_used('THREADSAFE=0'),
+           sqlite_compileoption_used('ENABLE_FTS5'),
+           sqlite_compileoption_used('ENABLE_RTREE'),
+           sqlite_compileoption_used('NO_SUCH_OPTION'),
+           sqlite_compileoption_used(''),
+           sqlite_compileoption_used(0);
+}
+expect {
+    1|1|1|1|1|1|0|0|0|0|0|0
+}
+
+test compileoption-used-null {
+    SELECT sqlite_compileoption_used(NULL) IS NULL;
+}
+expect {
+    1
+}
+
+test compileoption-get {
+    SELECT sqlite_compileoption_get(0),
+           sqlite_compileoption_get(1),
+           sqlite_compileoption_get(2),
+           sqlite_compileoption_get(3) IS NULL,
+           sqlite_compileoption_get(-1) IS NULL,
+           sqlite_compileoption_used(sqlite_compileoption_get(0));
+}
+expect {
+    ENABLE_MATH_FUNCTIONS|SOUNDEX|THREADSAFE=1|1|1|1
+}
+
+test pragma-compile-options {
+    PRAGMA compile_options;
+}
+expect {
+    ENABLE_MATH_FUNCTIONS
+    SOUNDEX
+    THREADSAFE=1
+}
+
+test compileoption-used-wrong-arg-count {
+    SELECT sqlite_compileoption_used();
+}
+expect error {
+    wrong number of arguments to function sqlite_compileoption_used()
+}
+
+test compileoption-get-wrong-arg-count {
+    SELECT sqlite_compileoption_get(0, 1);
+}
+expect error {
+    wrong number of arguments to function sqlite_compileoption_get()
+}

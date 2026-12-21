@@ -1795,6 +1795,8 @@ fn translate_function_call_expr(
                 | ScalarFunc::Sign
                 | ScalarFunc::Soundex
                 | ScalarFunc::ZeroBlob
+                | ScalarFunc::SqliteCompileOptionGet
+                | ScalarFunc::SqliteCompileOptionUsed
                 | ScalarFunc::SequenceWatermark => {
                     expect_arguments_exact!(args, 1, srf);
                     translate_call(program)

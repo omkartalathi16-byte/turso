@@ -1424,6 +1424,17 @@ impl Value {
     }
 
     pub fn exec_like(pattern: &str, text: &str, escape: Option<char>) -> Result<bool, LimboError> {
+        Self::exec_like_with_case(pattern, text, escape, false)
+    }
+
+    /// LIKE as `exec_like`, but with `case_sensitive` ASCII letters compare
+    /// with case, as after `PRAGMA case_sensitive_like=ON`.
+    pub(crate) fn exec_like_with_case(
+        pattern: &str,
+        text: &str,
+        escape: Option<char>,
+        case_sensitive: bool,
+    ) -> Result<bool, LimboError> {
         check_like_pattern_length(pattern.as_bytes())?;
         let pattern = sqlite_text_prefix(pattern);
         let text = sqlite_text_prefix(text);
@@ -1438,6 +1449,13 @@ impl Value {
             && crate::types::is_ascii(pattern.as_bytes())
             && crate::types::is_ascii(text.as_bytes())
         {
+            if case_sensitive {
+                return Ok(wildcard_ascii::<b'%', b'_', false, false>(
+                    pattern.as_bytes(),
+                    text.as_bytes(),
+                    0,
+                ));
+            }
             if text.len() >= SHORT_TEXT_BYTES {
                 if let Some(matched) =
                     contains_segments::<b'%', true>(pattern.as_bytes(), text.as_bytes())
@@ -1457,6 +1475,13 @@ impl Value {
         {
             if crate::types::is_ascii(pattern.as_bytes()) && crate::types::is_ascii(text.as_bytes())
             {
+                if case_sensitive {
+                    return Ok(wildcard_ascii::<b'%', b'_', false, true>(
+                        pattern.as_bytes(),
+                        text.as_bytes(),
+                        escape,
+                    ));
+                }
                 return Ok(like_ascii_escaped(
                     pattern.as_bytes(),
                     text.as_bytes(),
@@ -1474,7 +1499,11 @@ impl Value {
 
         // 1. Exact match (no wildcards)
         if !has_escape && !pattern.contains(['%', '_']) && no_noncharacter() {
-            return Ok(pattern.eq_ignore_ascii_case(text));
+            return Ok(if case_sensitive {
+                pattern == text
+            } else {
+                pattern.eq_ignore_ascii_case(text)
+            });
         }
 
         // 2. Fast Path: 'abc%' (Prefix)
@@ -1485,7 +1514,11 @@ impl Value {
         {
             let prefix = &pattern[..pattern.len() - 1];
             if text.len() >= prefix.len() && text.is_char_boundary(prefix.len()) {
-                return Ok(text[..prefix.len()].eq_ignore_ascii_case(prefix));
+                return Ok(if case_sensitive {
+                    &text[..prefix.len()] == prefix
+                } else {
+                    text[..prefix.len()].eq_ignore_ascii_case(prefix)
+                });
             }
             // Fall through to pattern_compare if boundary check fails (multi-byte UTF-8)
         }
@@ -1499,14 +1532,18 @@ impl Value {
             let suffix = &pattern[1..];
             let start = text.len().wrapping_sub(suffix.len());
             if text.len() >= suffix.len() && text.is_char_boundary(start) {
-                return Ok(text[start..].eq_ignore_ascii_case(suffix));
+                return Ok(if case_sensitive {
+                    &text[start..] == suffix
+                } else {
+                    text[start..].eq_ignore_ascii_case(suffix)
+                });
             }
             // Fall through to pattern_compare if boundary check fails (multi-byte UTF-8)
         }
 
         // 4. Fast Path: '%a%b%...' (contains). The segments are valid UTF-8
         // and cannot match inside a character, as in `find_ascii_case_insensitive`.
-        if !has_escape && text.len() >= SHORT_TEXT_BYTES && no_noncharacter() {
+        if !case_sensitive && !has_escape && text.len() >= SHORT_TEXT_BYTES && no_noncharacter() {
             if let Some(matched) =
                 contains_segments::<b'%', true>(pattern.as_bytes(), text.as_bytes())
             {
@@ -1519,7 +1556,11 @@ impl Value {
         Ok(pattern_compare(
             SqliteUtf8Chars::new(pattern.as_bytes()),
             SqliteUtf8Chars::new(text.as_bytes()),
-            &LIKE_INFO,
+            if case_sensitive {
+                &LIKE_INFO_CASE_SENSITIVE
+            } else {
+                &LIKE_INFO
+            },
             escape.map(u32::from),
         ) == CompareResult::Match)
     }
@@ -1534,12 +1575,17 @@ impl Value {
         pattern: &[u8],
         text: &[u8],
         escape: Option<u32>,
+        case_sensitive: bool,
     ) -> Result<bool, LimboError> {
         check_like_pattern_length(pattern)?;
         Ok(pattern_compare(
             SqliteUtf8Chars::new(sqlite_bytes_prefix(pattern)),
             SqliteUtf8Chars::new(sqlite_bytes_prefix(text)),
-            &LIKE_INFO,
+            if case_sensitive {
+                &LIKE_INFO_CASE_SENSITIVE
+            } else {
+                &LIKE_INFO
+            },
             escape,
         ) == CompareResult::Match)
     }
@@ -2055,6 +2101,13 @@ const LIKE_INFO: PatternInfo = PatternInfo {
     match_one: '_' as u32,
     match_set: None,
     no_case: true,
+};
+
+const LIKE_INFO_CASE_SENSITIVE: PatternInfo = PatternInfo {
+    match_all: '%' as u32,
+    match_one: '_' as u32,
+    match_set: None,
+    no_case: false,
 };
 
 /// LIKE without an escape character over ASCII bytes: `_` matches one byte,

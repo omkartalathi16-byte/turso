@@ -254,6 +254,8 @@ pub(crate) fn resolve_builtin_function_name(
         "sqlite_version" => Ok(Some(Func::Scalar(ScalarFunc::SqliteVersion))),
         "turso_version" => Ok(Some(Func::Scalar(ScalarFunc::TursoVersion))),
         "sqlite_source_id" => Ok(Some(Func::Scalar(ScalarFunc::SqliteSourceId))),
+        "sqlite_compileoption_get" => Ok(Some(Func::Scalar(ScalarFunc::SqliteCompileOptionGet))),
+        "sqlite_compileoption_used" => Ok(Some(Func::Scalar(ScalarFunc::SqliteCompileOptionUsed))),
         "replace" => Ok(Some(Func::Scalar(ScalarFunc::Replace))),
         "likely" => Ok(Some(Func::Scalar(ScalarFunc::Likely))),
         "likelihood" => Ok(Some(Func::Scalar(ScalarFunc::Likelihood))),
@@ -514,11 +516,15 @@ pub fn call_builtin_scalar(
                 }
                 escape_char = c;
             }
+            let case_sensitive = connection.case_sensitive_like();
             let matches = match (pattern_value, match_value) {
-                (Value::Text(pattern), Value::Text(text)) => {
-                    Value::exec_like(pattern.as_str(), text.as_str(), text_escape(escape_char))?
-                }
-                _ => exec_like_converted(pattern_value, match_value, escape_char)?,
+                (Value::Text(pattern), Value::Text(text)) => Value::exec_like_with_case(
+                    pattern.as_str(),
+                    text.as_str(),
+                    text_escape(escape_char),
+                    case_sensitive,
+                )?,
+                _ => exec_like_converted(pattern_value, match_value, escape_char, case_sensitive)?,
             };
             Ok(Value::from_i64(matches as i64))
         }
@@ -728,6 +734,29 @@ pub fn call_builtin_scalar(
             info::build::BUILT_TIME_SQLITE,
             info::build::GIT_COMMIT_HASH.unwrap_or("unknown")
         ))),
+        ScalarFunc::SqliteCompileOptionGet => {
+            assert_eq!(args.len(), 1);
+            // SQLite converts the argument to an integer (NULL becomes 0)
+            // and returns NULL outside the list.
+            let index = args[0].get_value().exec_cast("INT")?.as_int().unwrap_or(0);
+            Ok(
+                match usize::try_from(index)
+                    .ok()
+                    .and_then(|i| COMPILE_OPTIONS.get(i))
+                {
+                    Some(option) => Value::build_text(option.to_string()),
+                    None => Value::Null,
+                },
+            )
+        }
+        ScalarFunc::SqliteCompileOptionUsed => {
+            assert_eq!(args.len(), 1);
+            Ok(match args[0].get_value() {
+                Value::Null => Value::Null,
+                Value::Text(name) => Value::from_i64(i64::from(compile_option_used(name.as_str()))),
+                _ => Value::from_i64(0),
+            })
+        }
         ScalarFunc::Replace => {
             assert_eq!(args.len(), 3);
             Ok(Value::exec_replace(
@@ -1244,12 +1273,15 @@ fn exec_like_converted(
     pattern_value: &Value,
     match_value: &Value,
     escape_char: Option<u32>,
+    case_sensitive: bool,
 ) -> crate::Result<bool> {
     let pattern = like_operand_bytes(pattern_value)?;
     let text = like_operand_bytes(match_value)?;
     match (std::str::from_utf8(&pattern), std::str::from_utf8(&text)) {
-        (Ok(pattern), Ok(text)) => Value::exec_like(pattern, text, text_escape(escape_char)),
-        _ => Value::exec_like_bytes(&pattern, &text, escape_char),
+        (Ok(pattern), Ok(text)) => {
+            Value::exec_like_with_case(pattern, text, text_escape(escape_char), case_sensitive)
+        }
+        _ => Value::exec_like_bytes(&pattern, &text, escape_char, case_sensitive),
     }
 }
 
@@ -1300,6 +1332,35 @@ fn wrong_arg_count(expected: usize, actual: usize) -> LimboError {
     LimboError::InternalError(format!("expected {expected} argument(s), got {actual}"))
 }
 
+/// Compile-time options Turso truthfully reports through
+/// `sqlite_compileoption_get()`, `sqlite_compileoption_used()` and
+/// `PRAGMA compile_options` (issue #11275).
+///
+/// Deliberately minimal: only capabilities Turso actually provides, in
+/// SQLite's spelling. Math functions and `soundex()` are implemented
+/// (COMPAT.md), and `sqlite3_threadsafe()` already returns 1. Do NOT add
+/// e.g. `ENABLE_FTS5` (Turso FTS is not SQLite FTS5), `ENABLE_RTREE`,
+/// `ENABLE_DBSTAT_VTAB` or `ENABLE_LOAD_EXTENSION` (SQLite loadable
+/// extensions are not supported) until the feature really works the
+/// SQLite way; applications such as Django branch on these answers.
+pub(crate) const COMPILE_OPTIONS: &[&str] = &["ENABLE_MATH_FUNCTIONS", "SOUNDEX", "THREADSAFE=1"];
+
+/// SQLite semantics: the name is case-insensitive, an optional `SQLITE_`
+/// prefix is ignored, a bare name matches an option stored as `NAME=value`,
+/// and `NAME=value` only matches that exact stored string.
+fn compile_option_used(name: &str) -> bool {
+    let name = match name.get(..7) {
+        Some(prefix) if prefix.eq_ignore_ascii_case("SQLITE_") => &name[7..],
+        _ => name,
+    };
+    COMPILE_OPTIONS.iter().any(|option| {
+        option.eq_ignore_ascii_case(name)
+            || option
+                .split_once('=')
+                .is_some_and(|(option_name, _)| option_name.eq_ignore_ascii_case(name))
+    })
+}
+
 // Compat for applications that test for SQLite.
 fn execute_sqlite_version() -> String {
     SQLITE_VERSION.to_string()
@@ -1308,6 +1369,25 @@ fn execute_sqlite_version() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_compile_option_used() {
+        // Django's connect-time check (issue #11275).
+        assert!(compile_option_used("ENABLE_MATH_FUNCTIONS"));
+        assert!(compile_option_used("enable_math_functions"));
+        assert!(compile_option_used("SQLITE_ENABLE_MATH_FUNCTIONS"));
+        assert!(compile_option_used("THREADSAFE"));
+        assert!(compile_option_used("THREADSAFE=1"));
+        assert!(!compile_option_used("THREADSAFE=0"));
+        assert!(!compile_option_used("ENABLE_MATH_FUNCTIONS=1"));
+        // Never claim features Turso does not provide the SQLite way.
+        assert!(!compile_option_used("ENABLE_FTS5"));
+        assert!(!compile_option_used("ENABLE_RTREE"));
+        assert!(!compile_option_used(""));
+        for option in COMPILE_OPTIONS {
+            assert!(compile_option_used(option), "{option}");
+        }
+    }
 
     #[test]
     fn test_execute_sqlite_version() {
