@@ -412,14 +412,14 @@ tursodb original.db ".dump" | tursodb -q clone.db
 Import data from a file into a table.
 
 ```
-.import [--csv] [--skip N] [--verbose] <FILE> <TABLE>
+.import [--csv] [--skip N] [-v|--verbose] <FILE> <TABLE>
 ```
 
 | Option | Default | Description |
 |--------|---------|-------------|
 | `--csv` | on | Use comma as field separator and newline as record separator |
 | `--skip N` | 0 | Skip the first N rows (useful for skipping a header row) |
-| `--verbose` | off | Print progress information during import |
+| `-v`, `--verbose` | off | Print an import summary (rows added, errors, lines of input) |
 
 ```
 tursodb> CREATE TABLE people (name TEXT, age INTEGER);

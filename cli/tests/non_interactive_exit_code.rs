@@ -836,3 +836,39 @@ fn piped_stdin_empty_returns_zero() {
     let status = child.wait().expect("failed to wait");
     assert_eq!(status.code(), Some(0));
 }
+
+/// A failed `.open` keeps the database that was open before it.
+#[test]
+fn dot_open_failure_keeps_current_database() {
+    let script = "CREATE TABLE t(x);\nINSERT INTO t VALUES (42);\n.open /nonexistent-dir/x.db\nSELECT x FROM t;\n";
+    let output = run_cli_with_piped_input(script.as_bytes());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("42"),
+        "current database should stay usable after a failed .open, stdout: {stdout}"
+    );
+    assert!(!stdout.contains("Connection closed"), "stdout: {stdout}");
+}
+
+/// `.import --verbose` is the documented long form of `-v`.
+#[test]
+fn dot_import_accepts_verbose_long_flag() {
+    let temp_dir = tempfile::Builder::new()
+        .prefix("turso-dot-import-verbose-")
+        .tempdir()
+        .expect("failed to create temp dir");
+    let csv_path = temp_dir.path().join("data.csv");
+    std::fs::write(&csv_path, "name\nAda\n").expect("failed to write csv");
+    let script = format!(
+        ".import --verbose \"{}\" people\nSELECT name FROM people;\n",
+        csv_path.display()
+    );
+    let output = run_cli_with_piped_input(script.as_bytes());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stdout.contains("Added 1 rows"),
+        "stdout: {stdout} stderr: {stderr}"
+    );
+    assert!(stdout.contains("Ada"), "stdout: {stdout} stderr: {stderr}");
+}

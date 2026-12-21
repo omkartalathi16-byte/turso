@@ -152,7 +152,24 @@ fn default_sync_workers() -> usize {
         .clamp(1, MAX_DEFAULT_WORKERS)
 }
 
-const PROMPT: &str = "turso> ";
+/// Prompt that shows the current database, for example `turso [a.db]> `.
+/// Only the file name is shown, so a long path does not fill the line.
+fn prompt_for_db(db_file: &str) -> String {
+    let name = if db_file == ":memory:" {
+        ":memory:".to_string()
+    } else {
+        std::path::Path::new(db_file)
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| db_file.to_string())
+    };
+    let name: String = if name.chars().count() > 24 {
+        format!("{}...", name.chars().take(21).collect::<String>())
+    } else {
+        name
+    };
+    format!("turso [{name}]> ")
+}
 
 pub struct Limbo {
     prompt: String,
@@ -351,7 +368,7 @@ impl Limbo {
         let quiet = opts.quiet || !IsTerminal::is_terminal(&std::io::stdin());
         let config = Config::for_output_mode(opts.output_mode);
         let mut app = Self {
-            prompt: PROMPT.to_string(),
+            prompt: prompt_for_db(&db_file),
             io,
             writer: Some(get_writer(&opts.output)),
             conn,
@@ -485,7 +502,7 @@ impl Limbo {
     }
 
     pub(crate) fn reset_input(&mut self) {
-        self.prompt = PROMPT.to_string();
+        self.prompt = prompt_for_db(&self.opts.db_file);
         self.input_buff.clear();
         self.read_state = CompletionScanner::default();
     }
@@ -533,12 +550,12 @@ impl Limbo {
             uri.is_none() || vfs_name.is_none(),
             "a VFS argument cannot be used with a database URI"
         );
-        self.conn.close()?;
         if let Some(uri) = uri {
             let (io, conn) = Connection::from_uri(&uri, self.db_opts, Arc::new(SqliteDialect))?;
+            let old_conn = std::mem::replace(&mut self.conn, conn);
             self.io = io;
-            self.conn = conn;
             self.opts.db_file = path.to_string();
+            old_conn.close()?;
             return Ok(());
         }
         let (io, db) = if let Some(vfs_name) = vfs_name {
@@ -563,9 +580,11 @@ impl Limbo {
                 )?,
             )
         };
+        let conn = db.connect(ConnectOpts::new(SessionRole::Superuser))?;
+        let old_conn = std::mem::replace(&mut self.conn, conn);
         self.io = io;
-        self.conn = db.connect(ConnectOpts::new(SessionRole::Superuser))?;
         self.opts.db_file = path.to_string();
+        old_conn.close()?;
         Ok(())
     }
 
@@ -3113,5 +3132,21 @@ mod tests {
         assert_eq!(quotes, vec!["9.0e+999", "-9.0e+999", "1.5", "NULL"]);
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod prompt_tests {
+    use super::prompt_for_db;
+
+    #[test]
+    fn prompt_shows_current_database_name() {
+        assert_eq!(prompt_for_db(":memory:"), "turso [:memory:]> ");
+        assert_eq!(prompt_for_db("a.db"), "turso [a.db]> ");
+        assert_eq!(prompt_for_db("/tmp/some/dir/a.db"), "turso [a.db]> ");
+        assert_eq!(
+            prompt_for_db("a-very-long-database-file-name.db"),
+            "turso [a-very-long-database-...]> "
+        );
     }
 }

@@ -705,6 +705,8 @@ def test_lone_surrogate_parameter_raises_unicode_error(provider):
         lambda conn, cursor: cursor.fetchall(),
         lambda conn, cursor: cursor.close(),
         lambda conn, cursor: conn.isolation_level,
+        lambda conn, cursor: setattr(conn, "isolation_level", None),
+        lambda conn, cursor: conn.rollback(),
         lambda conn, cursor: conn.__enter__(),
         lambda conn, cursor: conn.__exit__(None, None, None),
     ],
@@ -717,6 +719,8 @@ def test_lone_surrogate_parameter_raises_unicode_error(provider):
         "cursor-fetchall",
         "cursor-close",
         "isolation_level",
+        "isolation_level-set",
+        "rollback",
         "enter",
         "exit",
     ],
@@ -2616,4 +2620,30 @@ def test_datatype_mismatch_raises_integrity_error(provider):
         conn.execute("UPDATE t SET id = NULL")
     assert type(excinfo.value).__name__ == "IntegrityError"
     assert "datatype mismatch" in str(excinfo.value)
+    conn.close()
+
+
+@pytest.mark.parametrize("provider", ["sqlite3", "turso"])
+def test_closed_autocommit_connection_commit_rollback_raise(provider):
+    module = turso if provider == "turso" else sqlite3
+    conn = connect(provider, ":memory:")
+    conn.autocommit = True
+    conn.close()
+    with pytest.raises(module.ProgrammingError, match="closed database"):
+        conn.commit()
+    with pytest.raises(module.ProgrammingError, match="closed database"):
+        conn.rollback()
+
+
+@pytest.mark.parametrize("provider", ["sqlite3", "turso"])
+def test_lastrowid_after_insert_that_changes_no_rows(provider):
+    conn = connect(provider, ":memory:")
+    conn.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, email TEXT UNIQUE)")
+    conn.execute("INSERT INTO t (id, email) VALUES (1, 'a')")
+    cursor = conn.cursor()
+    cursor.execute(
+        "INSERT INTO t (email) VALUES ('a') ON CONFLICT(email) DO NOTHING"
+    )
+    assert cursor.rowcount == 0
+    assert cursor.lastrowid == 1
     conn.close()

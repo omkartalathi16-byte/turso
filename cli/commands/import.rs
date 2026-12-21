@@ -9,7 +9,7 @@ pub(crate) struct ImportArgs {
     #[arg(long, default_value = "true")]
     csv: bool,
     /// "Verbose" - increase auxiliary output
-    #[arg(short, default_value = "false")]
+    #[arg(short, long, default_value = "false")]
     verbose: bool,
     /// Skip the first N rows of input
     #[arg(long, default_value = "0")]

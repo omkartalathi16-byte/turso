@@ -557,6 +557,7 @@ class Connection:
             self._open_conn = None
 
     def commit(self) -> None:
+        self._ensure_open()
         try:
             if self._autocommit_mode is True:
                 # No-op in SQLite autocommit mode
@@ -570,6 +571,7 @@ class Connection:
             raise _map_turso_exception(exc)
 
     def rollback(self) -> None:
+        self._ensure_open()
         try:
             if self._autocommit_mode is True:
                 # No-op in SQLite autocommit mode
@@ -1035,7 +1037,10 @@ class Cursor:
         return self
 
     def _fetch_last_insert_rowid_if_needed(self, sql: str, rows_changed: int) -> Optional[int]:
-        if rows_changed <= 0 or not _is_insert_or_replace(sql):
+        # sqlite3 sets lastrowid from the connection after every INSERT or
+        # REPLACE, even one that changes no rows (ON CONFLICT DO NOTHING),
+        # so a fresh cursor reports the connection's most recent rowid.
+        if not _is_insert_or_replace(sql):
             return self._lastrowid
         rowid = self._connection._last_insert_rowid()
         # lastrowid remains unchanged when it cannot be determined.
